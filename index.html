@@ -15,6 +15,7 @@
 <form id="analysis">
 <label class="phase" for="saved">2　保存済み動画</label>
 <select id="saved" required><option value="">読み込み中…</option></select>
+<select name="gpu" aria-label="解析に使用する機器"><option value="true">GPU 優先</option><option value="false">CPU</option></select>
 <label><input name="subtitles" type="checkbox" checked> 自動字幕</label>
 <button class="submit" type="submit" disabled>解析する</button>
 <div id="library-links" hidden>
@@ -27,14 +28,17 @@
 <div id="jobs"></div>
 <template id="job-card">
 <article class="job">
-<div class="job-head"><span class="job-name"></span><span class="elapsed"></span></div>
+<div class="job-head"><span class="job-name"></span><span class="elapsed"></span><button type="button" class="cancel" hidden>キャンセル</button></div>
 <div class="job-detail"><span class="job-message" role="status"></span><span class="percent"></span></div>
 <progress max="100" aria-label="現在の工程の進捗"></progress>
+<div class="job-note"></div>
+<div class="cancel-notice" role="status"></div>
 <ol class="steps"></ol>
 <a href="/" hidden>解析結果を開く →</a>
 </article>
 </template>
 <div class="title"><h1>動画を読み込み中</h1><a href="https://www.youtube.com/" hidden target="_blank" rel="noreferrer">YouTube で見る ↗</a></div>
+<p id="devices" hidden></p>
 <div class="grid">
 <section>
 <div class="player"><video id="video"  controls playsinline preload="auto" aria-label="指定の動画"><track kind="captions" label="発言テキスト" srclang="ja"></video><canvas id="overlay" aria-hidden="true"></canvas></div>

@@ -29,6 +29,12 @@ function createCard(name) {
 	return card;
 }
 
+function mediaTime(seconds) {
+	return [Math.floor(seconds / 60), Math.floor(seconds % 60)]
+		.map((n) => String(n).padStart(2, "0"))
+		.join(":");
+}
+
 function renderJob(card, state) {
 	const bar = card.querySelector("progress");
 	const legacy = state.message?.match(/^(.*?)\s*(\d+)%$/);
@@ -44,11 +50,27 @@ function renderJob(card, state) {
 	if (label.textContent !== prefix + message)
 		label.textContent = prefix + message;
 	card.classList.toggle("failed", Boolean(state.error));
-	bar.hidden = Boolean(state.error);
+	const waiting = state.step === -1 || message.includes("解析待ち");
+	const stopped = state.cancelled || state.cancelling;
+	bar.hidden = Boolean(state.error) || waiting || stopped;
+	card.querySelector(".cancel").hidden = !state.cancellable;
+	const note = card.querySelector(".job-note");
+	if (state.error || state.done || stopped) note.textContent = "";
+	else if (waiting)
+		note.textContent = "前の処理が終わると自動で始まります。再送は不要です。";
+	else if (state.position)
+		note.textContent = `解析済み ${mediaTime(state.position[0])} / ${mediaTime(state.position[1])}`;
+	else if (legacy) note.textContent = "この動画は1%ごとに進捗が更新されます。";
+	else note.textContent = "";
+	if (state.device && !stopped)
+		note.textContent = [state.device, note.textContent]
+			.filter(Boolean)
+			.join("　");
+	if (state.previous) note.textContent += " 旧版のため個別停止できません。";
 	if (percent === null) bar.removeAttribute("value");
 	else bar.value = percent;
 	card.querySelector(".percent").textContent =
-		percent === null || state.error ? "" : `${percent}%`;
+		percent === null || state.error || stopped ? "" : `${percent}%`;
 	if (state.elapsed != null) {
 		const seconds = state.elapsed;
 		card.querySelector(".elapsed").textContent =
@@ -56,7 +78,7 @@ function renderJob(card, state) {
 	}
 	const strip = card.querySelector(".steps");
 	strip.replaceChildren(
-		...steps.map((title, index) => {
+		...(stopped ? [] : steps).map((title, index) => {
 			const item = document.createElement("li");
 			const done = index < step || state.done;
 			item.textContent = (done ? "✓ " : "") + title;
@@ -68,6 +90,24 @@ function renderJob(card, state) {
 }
 
 async function monitor(id, card) {
+	const cancel = card.querySelector(".cancel");
+	const notice = card.querySelector(".cancel-notice");
+	cancel.onclick = async () => {
+		cancel.disabled = true;
+		notice.textContent = "キャンセルを依頼しています…";
+		try {
+			const response = await fetch(`/jobs/${id}/cancel`, {
+				method: "POST",
+				signal: AbortSignal.timeout(10000),
+			});
+			if (!response.ok) throw new Error();
+			notice.textContent = "";
+		} catch {
+			notice.textContent =
+				"キャンセルできませんでした。状態を確認してください。";
+			cancel.disabled = false;
+		}
+	};
 	let failures = 0;
 	while (true) {
 		let job;
@@ -80,18 +120,15 @@ async function monitor(id, card) {
 			job = await response.json();
 			failures = 0;
 		} catch {
-			if (++failures < 5) {
-				card.querySelector(".job-message").textContent =
-					"進捗を再取得しています…";
-				await pause(2000);
-				continue;
-			}
-			job = {
-				error: "サーバーに接続できません。ページを再読み込みしてください。",
-			};
+			card.querySelector(".job-message").textContent =
+				"接続が途切れました。進捗を再取得しています…";
+			await pause(Math.min(15000, 2000 * ++failures));
+			continue;
 		}
 		if (job.title) card.querySelector(".job-name").textContent = job.title;
 		renderJob(card, job);
+		if (job.cancelled || job.done || job.error) notice.textContent = "";
+		if (job.cancelled) return;
 		if (job.done) {
 			const link = card.querySelector("a");
 			if (job.kind === "download") {
@@ -137,6 +174,8 @@ async function refreshLibrary(preferred) {
 			form.hidden = true;
 			analysis.hidden = true;
 			el("legacy").hidden = false;
+			el("legacy").querySelector("a").textContent =
+				"実行中の動画と待ち順をまとめて見る ↗";
 			return;
 		}
 		if (!response.ok) throw new Error();
@@ -216,6 +255,15 @@ async function openVideo() {
 	const root = custom ? `media/${id}/` : "data/";
 	await loadScript(custom ? `${root}info.js` : "example.js");
 	document.querySelector("h1").textContent = info.title;
+	if (info.devices) {
+		el("devices").hidden = false;
+		el("devices").textContent = [
+			`映像　${info.devices.motion}`,
+			info.devices.speech && `音声　${info.devices.speech}`,
+		]
+			.filter(Boolean)
+			.join("　／　");
+	}
 	if (info.key) {
 		const link = document.querySelector(".title a");
 		link.href = `https://www.youtube.com/watch?v=${info.key}`;

@@ -7,3 +7,7 @@ mediapipe==1.4.0
 opencv-contrib-python
 numpy
 faster-whisper
+psutil
+nvidia-cublas-cu12; sys_platform == "win32"
+nvidia-cudnn-cu12; sys_platform == "win32"
+nvidia-cuda-runtime-cu12; sys_platform == "win32"

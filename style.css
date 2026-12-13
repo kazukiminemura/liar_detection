@@ -525,3 +525,47 @@ form[hidden] {
 		gap: 10px;
 	}
 }
+.job-note:not(:empty) {
+	margin-top: 6px;
+	color: #526c64;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+.cancel {
+	color: #983920;
+	background: #fff1eb;
+	border: 1px solid #efcabe;
+	border-radius: 8px;
+	padding: 6px 12px;
+	font-size: 13px;
+	white-space: nowrap;
+}
+.cancel:hover {
+	background: #ffe0d3;
+}
+.cancel:disabled {
+	opacity: 0.6;
+}
+.elapsed {
+	margin-left: auto;
+}
+.cancel-notice {
+	color: #983920;
+	font-size: 13px;
+}
+#devices {
+	font-size: 13px;
+	margin: -6px 0 12px;
+	color: #286650;
+}
+@media (max-width: 600px) {
+	.job-head {
+		flex-wrap: wrap;
+	}
+	.job-name {
+		flex-basis: 100%;
+	}
+	.elapsed {
+		margin: 0 auto 0 0;
+	}
+}

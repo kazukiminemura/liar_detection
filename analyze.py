@@ -38,15 +38,20 @@ LIPS = [
 EYES = [(33, 133, 159, 145, 468), (362, 263, 386, 374, 473)]
 
 
-def model(name):
+def model(name, gpu):
     path = DATA / f"{name}.task"
     if not path.exists():
         kind = name.removesuffix("_lite")
+        temp = path.with_suffix(".part")
         urllib.request.urlretrieve(
             f"https://storage.googleapis.com/mediapipe-models/{kind}/{name}/float16/1/{name}.task",
-            path,
+            temp,
         )
-    return mp.tasks.BaseOptions(model_asset_path=str(path))
+        temp.replace(path)
+    delegate = mp.tasks.BaseOptions.Delegate
+    return mp.tasks.BaseOptions(
+        model_asset_path=str(path), delegate=delegate.GPU if gpu else delegate.CPU
+    )
 
 
 def pixels(points, size):
@@ -97,7 +102,7 @@ def measure_face(result, size):
     )
 
 
-def analyze(folder=DATA, progress=lambda x: None):
+def analyze(folder=DATA, progress=lambda current, total: None, *, gpu=True):
     cap = cv2.VideoCapture(str(folder / "source.mp4"))
     if not cap.isOpened():
         raise FileNotFoundError("data/source.mp4")
@@ -110,7 +115,7 @@ def analyze(folder=DATA, progress=lambda x: None):
         face = stack.enter_context(
             v.FaceLandmarker.create_from_options(
                 v.FaceLandmarkerOptions(
-                    base_options=model("face_landmarker"),
+                    base_options=model("face_landmarker", gpu),
                     running_mode=mode,
                     output_face_blendshapes=True,
                     output_facial_transformation_matrixes=True,
@@ -120,7 +125,7 @@ def analyze(folder=DATA, progress=lambda x: None):
         hands = stack.enter_context(
             v.HandLandmarker.create_from_options(
                 v.HandLandmarkerOptions(
-                    base_options=model("hand_landmarker"),
+                    base_options=model("hand_landmarker", gpu),
                     running_mode=mode,
                     num_hands=2,
                 )
@@ -129,15 +134,13 @@ def analyze(folder=DATA, progress=lambda x: None):
         pose = stack.enter_context(
             v.PoseLandmarker.create_from_options(
                 v.PoseLandmarkerOptions(
-                    base_options=model("pose_landmarker_lite"), running_mode=mode
+                    base_options=model("pose_landmarker_lite", gpu), running_mode=mode
                 )
             )
         )
         while cap.grab():
             if cap.get(1) % 2 == 0:
                 continue
-            if len(frames) % 15 == 0:
-                progress(round(100 * cap.get(1) / max(1, cap.get(7))))
             ok, frame = cap.retrieve()
             if not ok:
                 raise RuntimeError("Frame decode failed")
@@ -164,6 +167,8 @@ def analyze(folder=DATA, progress=lambda x: None):
             ):
                 shoulders = coords(pixels(body[0][11:13], size))
             frames.append(dict(t=t, face=f, hands=h, shoulders=shoulders))
+            if len(frames) % 10 == 1:
+                progress(cap.get(1) / cap.get(5), duration)
     print(
         len(frames),
         frames[-1]["t"],
