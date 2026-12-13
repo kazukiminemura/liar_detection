@@ -5,41 +5,202 @@ const field = form.elements.url;
 const progress = el("progress");
 file.onchange = () => {
 	field.value = "";
+	submit.textContent = file.files.length ? "取り込む" : "ダウンロード";
 	field.required = !file.files.length;
 	field.placeholder = file.files[0]?.name ?? "YouTube の動画URLを貼り付け";
 };
 field.oninput = () => {
 	file.value = "";
+	submit.textContent = "ダウンロード";
 	field.required = true;
 	field.placeholder = "YouTube の動画URLを貼り付け";
 };
-form.onsubmit = async (event) => {
+const submit = form.querySelector("button");
+const params = new URLSearchParams(location.search);
+const monitored = params
+	.getAll("job")
+	.filter((id) => /^[a-f0-9]{32}$/.test(id));
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function createCard(name) {
+	const card = el("job-card").content.firstElementChild.cloneNode(true);
+	card.querySelector(".job-name").textContent = name;
+	el("jobs").append(card);
+	return card;
+}
+
+function renderJob(card, state) {
+	const bar = card.querySelector("progress");
+	const legacy = state.message?.match(/^(.*?)\s*(\d+)%$/);
+	const percent = state.done
+		? 100
+		: (state.percent ?? (legacy ? Number(legacy[2]) : null));
+	const step = state.step ?? -1;
+	const steps = state.steps ?? [];
+	const prefix =
+		step >= 0 && !state.done ? `${step + 1} / ${steps.length}　` : "";
+	const message = state.error ?? legacy?.[1] ?? state.message ?? "解析完了";
+	const label = card.querySelector(".job-message");
+	if (label.textContent !== prefix + message)
+		label.textContent = prefix + message;
+	card.classList.toggle("failed", Boolean(state.error));
+	bar.hidden = Boolean(state.error);
+	if (percent === null) bar.removeAttribute("value");
+	else bar.value = percent;
+	card.querySelector(".percent").textContent =
+		percent === null || state.error ? "" : `${percent}%`;
+	if (state.elapsed != null) {
+		const seconds = state.elapsed;
+		card.querySelector(".elapsed").textContent =
+			`経過 ${Math.floor(seconds / 60)}分 ${String(seconds % 60).padStart(2, "0")}秒`;
+	}
+	const strip = card.querySelector(".steps");
+	strip.replaceChildren(
+		...steps.map((title, index) => {
+			const item = document.createElement("li");
+			const done = index < step || state.done;
+			item.textContent = (done ? "✓ " : "") + title;
+			if (done) item.className = "passed";
+			else if (index === step) item.setAttribute("aria-current", "step");
+			return item;
+		}),
+	);
+}
+
+async function monitor(id, card) {
+	let failures = 0;
+	while (true) {
+		let job;
+		try {
+			const response = await fetch(`/jobs/${id}`, {
+				cache: "no-store",
+				signal: AbortSignal.timeout(10000),
+			});
+			if (!response.ok) throw new Error();
+			job = await response.json();
+			failures = 0;
+		} catch {
+			if (++failures < 5) {
+				card.querySelector(".job-message").textContent =
+					"進捗を再取得しています…";
+				await pause(2000);
+				continue;
+			}
+			job = {
+				error: "サーバーに接続できません。ページを再読み込みしてください。",
+			};
+		}
+		if (job.title) card.querySelector(".job-name").textContent = job.title;
+		renderJob(card, job);
+		if (job.done) {
+			const link = card.querySelector("a");
+			if (job.kind === "download") {
+				link.href = `/media/${id}/source.mp4`;
+				link.textContent = "保存した動画を確認 ↗";
+				link.target = "_blank";
+			} else link.href = `?id=${id}`;
+			link.hidden = false;
+			if (!el("importer").hidden)
+				await refreshLibrary(job.kind === "download" ? id : null);
+			return;
+		}
+		if (job.error) return;
+		await pause(1000);
+	}
+}
+
+const saved = el("saved");
+const analysis = el("analysis");
+const analyzeButton = analysis.querySelector("button");
+const watching = new Set();
+
+function watch(id, card) {
+	if (watching.has(id)) return;
+	watching.add(id);
+	monitor(id, card ?? createCard(`処理 ${watching.size}`));
+}
+
+function selectVideo() {
+	const result = saved.selectedOptions[0]?.dataset.result;
+	analyzeButton.disabled = !saved.value;
+	el("library-links").hidden = !saved.value;
+	el("preview").href = `/media/${saved.value}/source.mp4`;
+	el("latest").hidden = !result;
+	if (result) el("latest").href = `?id=${result}`;
+}
+saved.onchange = selectVideo;
+
+async function refreshLibrary(preferred) {
+	try {
+		const response = await fetch("/videos", { cache: "no-store" });
+		if (response.status === 404) {
+			form.hidden = true;
+			analysis.hidden = true;
+			el("legacy").hidden = false;
+			return;
+		}
+		if (!response.ok) throw new Error();
+		const { videos, active } = await response.json();
+		const previous = preferred ?? saved.value;
+		saved.replaceChildren(
+			...videos.map((item) => {
+				const date = new Date(item.saved * 1000).toLocaleString("ja-JP");
+				const option = new Option(`${item.title}  ·  ${date}`, item.id);
+				if (item.result) option.dataset.result = item.result;
+				return option;
+			}),
+		);
+		if (!videos.length)
+			saved.add(new Option("動画を保存するとここに表示されます", ""));
+		if (videos.some((item) => item.id === previous)) saved.value = previous;
+		selectVideo();
+		submit.disabled = false;
+		for (const id of active) watch(id);
+	} catch {
+		progress.textContent =
+			"保存済み動画の一覧を取得できません。再読み込みしてください。";
+	}
+}
+
+async function enqueue(url, data, name, button) {
+	button.disabled = true;
+	progress.textContent = "";
+	const card = createCard(name);
+	renderJob(card, { message: "処理を受け付けています…" });
+	try {
+		const response = await fetch(url, { method: "POST", body: data });
+		const result = await response.json();
+		if (!response.ok) throw new Error(result.detail);
+		const search = new URLSearchParams(location.search);
+		search.delete("job");
+		search.append("job", result.job);
+		history.replaceState(null, "", `?${search}`);
+		watch(result.job, card);
+	} catch (error) {
+		renderJob(card, { error: error.message });
+	} finally {
+		button.disabled = false;
+	}
+}
+
+form.onsubmit = (event) => {
 	event.preventDefault();
 	const data = new FormData(form);
 	if (file.files[0]) data.set("file", file.files[0]);
-	const submit = form.querySelector("button");
-	submit.disabled = true;
-	progress.textContent = "動画を読み込み中…";
-	try {
-		const response = await fetch("/jobs", { method: "POST", body: data });
-		const result = await response.json();
-		if (!response.ok) throw new Error(result.detail);
-		for (;;) {
-			const job = await (await fetch(`/jobs/${result.job}`)).json();
-			if (job.error) throw new Error(job.error);
-			if (job.done) {
-				location.search = `?id=${result.job}`;
-				return;
-			}
-			progress.textContent = job.message;
-			await new Promise((resolve) => setTimeout(resolve, 1200));
-		}
-	} catch (error) {
-		progress.textContent = error.message;
-		submit.disabled = false;
-	}
+	enqueue("/videos", data, file.files[0]?.name ?? field.value, submit);
 };
-
+analysis.onsubmit = (event) => {
+	event.preventDefault();
+	if (saved.value)
+		enqueue(
+			`/videos/${saved.value}/analyze`,
+			new FormData(analysis),
+			saved.selectedOptions[0].text,
+			analyzeButton,
+		);
+};
+for (const id of monitored) watch(id);
+refreshLibrary();
 function loadScript(url) {
 	return new Promise((resolve, reject) => {
 		const script = document.createElement("script");

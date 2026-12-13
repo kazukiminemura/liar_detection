@@ -8,7 +8,7 @@ import urllib.request
 import webbrowser
 
 ROOT = Path(__file__).resolve().parent
-URL = "http://127.0.0.1:8769/"
+URL = "http://127.0.0.1:8770/"
 
 
 def ready():
@@ -32,7 +32,7 @@ if __name__ == "__main__":
                     "--host",
                     "127.0.0.1",
                     "--port",
-                    "8769",
+                    "8770",
                 ],
                 cwd=ROOT,
                 stdout=log,

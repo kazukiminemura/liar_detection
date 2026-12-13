@@ -7,12 +7,33 @@
 <header><div class="wrap"><strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#124b40"/><path d="M6 15v3m5-9v14m5-18v22m5-16v10m5-7v4" stroke="#bcf5ca" stroke-width="2.5" stroke-linecap="round"/></svg>Echo</strong><span>映像・発言チェック</span><small>●　ローカル再生</small></div></header>
 <main class="wrap">
 <form id="importer">
+<span class="phase">1　動画を保存</span>
 <input name="url" type="text" aria-label="YouTube URL" placeholder="YouTube の動画URLを貼り付け" required>
 <label class="pick">動画を選択<input id="file" type="file" accept="video/*"></label>
-<label><input name="subtitles" type="checkbox" checked> 自動字幕</label>
-<button class="submit" type="submit">解析する</button>
+<button class="submit" type="submit" disabled>ダウンロード</button>
 </form>
+<form id="analysis">
+<label class="phase" for="saved">2　保存済み動画</label>
+<select id="saved" required><option value="">読み込み中…</option></select>
+<label><input name="subtitles" type="checkbox" checked> 自動字幕</label>
+<button class="submit" type="submit" disabled>解析する</button>
+<div id="library-links" hidden>
+<a id="preview" href="/" target="_blank" rel="noreferrer">動画を確認 ↗</a>
+<a id="latest" href="/" hidden>前回の解析結果を見る →</a>
+</div>
+</form>
+<p id="legacy" hidden>処理中の動画はこのまま進みます。<a href="http://127.0.0.1:8770/">保存と解析を分けて使う ↗</a></p>
 <output id="progress" aria-live="polite"></output>
+<div id="jobs"></div>
+<template id="job-card">
+<article class="job">
+<div class="job-head"><span class="job-name"></span><span class="elapsed"></span></div>
+<div class="job-detail"><span class="job-message" role="status"></span><span class="percent"></span></div>
+<progress max="100" aria-label="現在の工程の進捗"></progress>
+<ol class="steps"></ol>
+<a href="/" hidden>解析結果を開く →</a>
+</article>
+</template>
 <div class="title"><h1>動画を読み込み中</h1><a href="https://www.youtube.com/" hidden target="_blank" rel="noreferrer">YouTube で見る ↗</a></div>
 <div class="grid">
 <section>
