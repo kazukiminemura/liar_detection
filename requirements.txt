@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+python-multipart
+yt-dlp[default]>=2026.10.21
+imageio-ffmpeg
+mediapipe==1.4.0
+opencv-contrib-python
+numpy
+faster-whisper

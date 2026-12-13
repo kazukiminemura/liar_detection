@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>映像・発言チェック | Echo</title>
+<link rel="stylesheet" href="style.css">
+<header><div class="wrap"><strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#124b40"/><path d="M6 15v3m5-9v14m5-18v22m5-16v10m5-7v4" stroke="#bcf5ca" stroke-width="2.5" stroke-linecap="round"/></svg>Echo</strong><span>映像・発言チェック</span><small>●　ローカル再生</small></div></header>
+<main class="wrap">
+<form id="importer">
+<input name="url" type="text" aria-label="YouTube URL" placeholder="YouTube の動画URLを貼り付け" required>
+<label class="pick">動画を選択<input id="file" type="file" accept="video/*"></label>
+<label><input name="subtitles" type="checkbox" checked> 自動字幕</label>
+<button class="submit" type="submit">解析する</button>
+</form>
+<output id="progress" aria-live="polite"></output>
+<div class="title"><h1>動画を読み込み中</h1><a href="https://www.youtube.com/" hidden target="_blank" rel="noreferrer">YouTube で見る ↗</a></div>
+<div class="grid">
+<section>
+<div class="player"><video id="video"  controls playsinline preload="auto" aria-label="指定の動画"><track kind="captions" label="発言テキスト" srclang="ja"></video><canvas id="overlay" aria-hidden="true"></canvas></div>
+<div class="metrics">
+<div><small>口の開き</small><strong id="mouth">—</strong></div>
+<div><small>目線の目安</small><strong id="gaze">—</strong></div>
+<div><small>顔の向き</small><strong id="yaw">—</strong></div>
+<div><small>手の移動</small><strong id="hand">—</strong></div>
+</div>
+<div class="tools"><label><input type="checkbox" id="show" checked> 検出線</label><span id="body"></span><select id="speed" aria-label="再生速度"><option value=".25">0.25 倍速</option><option value=".5">0.5 倍速</option><option value="1" selected>1 倍速</option><option value="1.5">1.5 倍速</option></select></div>
+<details><summary>数値の読み方</summary>口は唇の間隔を口幅で割った値です。目線は両目の中の虹彩の横位置、顔は左右の回転角の推定です。左右は画面基準です。手は約0.2秒間の手のひらの移動距離を画面幅に対する割合で示します。カメラの動きも含まれます。顔は1人、手は最大2つを検出し、同じ人物かは識別しません。横顔や遮蔽で測れない値は「—」になります。</details>
+<div class="readout" aria-live="polite">
+<div class="meta"><span id="range"></span><span id="type"></span><b id="status"></b></div>
+<h2 id="summary">発言を読み込み中</h2><p id="reason"></p>
+<button type="button" id="back" hidden></button>
+</div>
+</section>
+<aside>
+<div class="head"><h2>発言の要旨</h2><span id="count"></span></div>
+<div id="list"></div>
+</aside>
+</div>
+<footer>MediaPipe で事前解析した結果を再生に同期しています。表情や動きから嘘や本人の意図は判定できません。</footer>
+</main>
+<script src="viewer.js"></script>
+</html>
